@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PET Coincidence Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the goniometer and detectors */
+        .goniometer {
+            position: relative;
+            width: 180px; /* Reduced visual size */
+            height: 180px;
+            border-radius: 50%;
+            background-color: #e5e7eb; /* Gray-100 */
+            border: 4px solid #4b5563; /* Gray-600 */
+            margin: 15px auto; /* Reduced margin */
+        }
+
+        /* The support arm is now the track */
+        .detector-arm {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform-origin: 0% 50%;
+            height: 3px; /* Reduced height */
+            width: 90px; /* Base arm length */
+            background-color: transparent; 
+            transition: transform 0.2s;
+        }
+
+        .detector-container {
+            /* This container holds the detailed NaI detector model */
+            position: absolute;
+            right: -90px; /* Position cylinder far enough (90px from center) */
+            top: 50%; 
+            transform: translateY(-50%); 
+            width: 100px; /* Reduced width */
+            height: auto; 
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            pointer-events: none; 
+            transition: transform 0.2s;
+        }
+        
+        .nai-crystal {
+            width: 15px; /* Reduced Depth of the crystal */
+            background-color: #fca5a5; /* Reddish-pink, representing NaI crystal */
+            border: 1px solid #b91c1c; /* Reduced border */
+            box-shadow: inset 0 0 3px rgba(0,0,0,0.2); /* Reduced shadow */
+            position: relative;
+            transition: height 0.2s; 
+            height: 30px; /* Default height */
+        }
+
+        .pmt-housing {
+            width: 70px; /* Reduced width */
+            height: 30px; 
+            background-color: #a0aec0; /* Gray for metal housing */
+            border: 1px solid #4a5568; /* Reduced border */
+            border-left: none;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            position: relative;
+        }
+
+        .pmt-housing::after {
+            content: 'PMT';
+            position: absolute;
+            right: 3px; /* Adjusted position */
+            font-size: 14px; /* Reduced font size */
+            color: #4a5568;
+        }
+
+
+        .source {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 8px; /* Reduced size */
+            height: 8px;
+            background-color: #22c55e; /* Green-500 */
+            border-radius: 50%;
+            box-shadow: 0 0 5px #22c55e; /* Reduced shadow */
+            z-index: 10;
+        }
+        
+        /* Animation for Gamma Rays */
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+
+        .gamma-ray {
+            position: absolute;
+            width: 1px; /* Reduced size */
+            height: 1px;
+            background-color: #3b82f6; /* Blue-500 */
+            border-radius: 50%;
+            animation: move linear infinite;
+        }
+
+        /* INCREASED GLOW SIZE: 3X bigger flash */
+        .coincidence-flash .nai-crystal {
+            box-shadow: 0 0 16px 6px #fb923c, inset 0 0 10px rgba(0,0,0,0.3); /* Reduced glow size */
+        }
+
+        /* INCREASED LED BRIGHTNESS/SIZE */
+        .led-indicator.bright {
+            box-shadow: 0 0 15px 5px #facc15; /* Reduced glow size */
+            background-color: #facc15;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen p-3 sm:p-6 font-sans"> <div class="max-w-3xl mx-auto bg-white shadow-xl rounded-lg p-4"> <h1 class="text-xl font-extrabold text-gray-800 mb-4 text-center"> Gamma-Gamma Correlation Experiment Simulator (IUAC)
+        </h1>
+<p class="text-sm text-gray-600 mb-6 text-center">
+    Adjust the detector parameters to observe how the Detector Width (w) and Source-to-Detector Distance (R) influence the angular acceptance (Δθ) and the resulting coincidence peak width.
+    <br>
+    (Inter University Accelerator Centre, New Delhi)
+</p>
+
+        <div class="grid md:grid-cols-2 gap-6 items-start"> <div class="bg-gray-100 p-3 rounded-lg shadow-inner flex flex-col items-center"> <h2 class="text-base font-semibold mb-3 text-gray-700">Experimental Setup & Live Simulation</h2> <div class="goniometer">
+                    <div class="source" title="22Na Source (Annihilation Point)"></div>
+                    
+                    <div class="absolute text-xs font-semibold text-gray-800 whitespace-nowrap" style="top: 30%; left: 55%; transform: translate(-50%, -50%);">
+                        Na-22 Source
+                    </div>
+                    
+                    <div id="detector-arm-1" class="detector-arm" style="transform: rotate(0deg);">
+                        <div id="detector-1-container" class="detector-container" title="NaI Detector 1 (Fixed)">
+                            <div class="nai-crystal"></div>
+                            <div class="pmt-housing"></div>
+                        </div>
+                    </div>
+
+                    <div id="detector-arm-2" class="detector-arm" style="transform: rotate(180deg);">
+                         <div id="detector-2-container" class="detector-container" title="NaI Detector 2 (Movable)">
+                            <div class="nai-crystal"></div>
+                            <div class="pmt-housing"></div>
+                        </div>
+                    </div>
+
+                    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full text-2xs text-gray-600"> <span class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1.2">270°</span>
+                        <span class="absolute bottom-2 left-1/2 -translate-x-1/2 translate-y-1/2">90°</span>
+                        <span class="absolute top-1/2 left-0 -translate-x-1.2 -translate-y-1/2">180°</span>
+                        <span class="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2">0° / 360°</span>
+                    </div>
+
+                    <div id="ray-container" class="absolute inset-0"></div>
+                </div>
+
+                <div id="status-bar" class="w-full bg-indigo-50 p-3 rounded-lg shadow-md border-1 border-indigo-200 mt-4"> <div class="flex justify-center items-center space-x-3 mb-2 text-gray-800"> <span class="text-sm font-semibold">Coincidence LED:</span> <div id="led-indicator" class="led-indicator w-6 h-6 rounded-full bg-red-400 border border-gray-300"></div> </div>
+                    
+                    <div class="flex justify-around items-center text-gray-800">
+                        
+                        <div class="text-center flex-1">
+                            <p class="text-xs font-medium">Angular Acceptance (Δθ) : <span id="acceptance-value" class="font-extrabold text-red-700">14.25°</span></p> </div>
+                        
+                        <div class="text-center flex-1">
+                            <p class="text-xs font-medium">Coincidence Rate: <span id="coincidence-count" class="font-extrabold text-red-700">0</span>/s</p> </div>
+                    </div>
+                </div>
+
+                <div class="w-full mt-4 p-3 bg-white rounded-lg shadow-md"> <label for="angle-slider" class="block text-sm font-medium text-gray-700"> Rotating Detector Angle (θ) : <span id="angle-value" class="font-bold text-indigo-600">180°</span>
+                    </label>
+                    <input type="range" id="angle-slider" min="120" max="240" value="180" step="1" 
+                                class="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer range-sm mt-1"> <label for="width-slider" class="block text-sm font-medium text-gray-700 mt-3 border-t pt-3"> Detector Face Width (w): <span id="width-value" class="font-bold text-purple-600">5.0 cm</span>
+                    </label>
+                    <input type="range" id="width-slider" min="1" max="10" value="5" step="0.5" 
+                                class="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer range-sm mt-1"> <label for="distance-slider" class="block text-sm font-medium text-gray-700 mt-3 border-t pt-3"> Source-to-Detector Distance (R): <span id="distance-value" class="font-bold text-teal-600">20.0 cm</span>
+                    </label>
+                    <input type="range" id="distance-slider" min="10" max="40" value="20" step="1" 
+                                class="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer range-sm mt-1"> </div>
+            </div>
+
+            <div class="bg-gray-100 p-3 rounded-lg shadow-inner"> <h2 class="text-base font-semibold mb-3 text-gray-700">Experimental Results & Plot</h2> <div id="plot-area" class="w-full h-56 bg-white rounded-lg border border-gray-300 relative mb-3"> <div class="absolute inset-0 p-1 text-2xs text-gray-500"> <p class="absolute top-0 right-1">Counts/Min</p>
+                        <p class="absolute bottom-25 left-1">Angle (θ)</p>
+                        <p class="absolute bottom-4 right-1">240°</p> <p class="absolute bottom-4 left-1">120°</p> <p class="absolute bottom-1 left-1/2 transform -translate-x-1/2 text-center text-blue-600 font-bold">180° (Peak)</p>
+                    </div>
+                    <div class="absolute bottom-0 left-0 w-full h-full p-4"> <svg class="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                            <path id="coincidence-curve" fill="none" stroke="#ef4444" stroke-width="2" 
+                                     d="M0,100 C20,95 45,10 50,5 
+                                      L50,5 
+                                      C55,10 80,95 100,100" />
+                            <line id="current-angle-line" x1="50" y1="0" x2="50" y2="100" stroke="#10b981" stroke-width="2" stroke-dasharray="4,2"/>
+                        </svg>
+                    </div>
+                    <p class="text-center mt-1 text-xs text-gray-500">
+
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const angleSlider = document.getElementById('angle-slider');
+            const widthSlider = document.getElementById('width-slider');
+            const distanceSlider = document.getElementById('distance-slider'); 
+            
+            const angleValue = document.getElementById('angle-value');
+            const widthValue = document.getElementById('width-value');
+            const distanceValue = document.getElementById('distance-value'); 
+            const acceptanceValue = document.getElementById('acceptance-value');
+            
+            // Crystal elements (the aperture)
+            const arm1Crystal = document.getElementById('detector-arm-1').querySelector('.nai-crystal');
+            const arm2Crystal = document.getElementById('detector-2-container').querySelector('.nai-crystal');
+            
+            // PMT housing elements (to match crystal height)
+            const arm1Pmt = document.getElementById('detector-arm-1').querySelector('.pmt-housing');
+            const arm2Pmt = document.getElementById('detector-2-container').querySelector('.pmt-housing');
+
+            // Detector Containers (for distance adjustment)
+            const detectorContainer1 = document.getElementById('detector-1-container'); 
+            const detectorContainer2 = document.getElementById('detector-2-container');
+            
+            const arm2 = document.getElementById('detector-arm-2');
+            const ledIndicator = document.getElementById('led-indicator');
+            const coincidenceCount = document.getElementById('coincidence-count');
+            const currentAngleLine = document.getElementById('current-angle-line');
+            const coincidenceCurve = document.getElementById('coincidence-curve');
+            const rayContainer = document.getElementById('ray-container');
+            
+            let rayInterval;
+            
+            const goniometerRadius = 90; // Updated visual radius (half of 180px goniometer)
+            // Define a scale factor for translating cm (physical) to px (visual)
+            // 20 cm (default R) * 4.5 = 90 px (goniometer radius)
+            const CM_TO_PX_SCALE = 4.5; 
+            
+            const ANGLE_RANGE_MIN = 120;
+            const ANGLE_RANGE_MAX = 240;
+            const ANGLE_RANGE_TOTAL = ANGLE_RANGE_MAX - ANGLE_RANGE_MIN; // 120 degrees
+
+            const updateSimulation = (angle, crystalApertureW_cm, distanceR_cm) => {
+                // 1. Update Display and Detector Positions
+                angleValue.textContent = angle + '°';
+                widthValue.textContent = crystalApertureW_cm.toFixed(1) + ' cm'; 
+                distanceValue.textContent = distanceR_cm.toFixed(1) + ' cm'; 
+                
+                arm2.style.transform = `rotate(${angle}deg)`;
+
+                // Convert CM values to PX for visual representation
+                const visualWidthPx = crystalApertureW_cm * CM_TO_PX_SCALE;
+                const visualDistanceR_px = distanceR_cm * CM_TO_PX_SCALE;
+
+                // Calculate detector container offset to place the crystal face at visualDistanceR_px
+                // The detector container is positioned relative to the 90px arm length from goniometer center
+                const xOffset = visualDistanceR_px - goniometerRadius; 
+                
+                // Combine vertical centering (translateY(-50%)) with horizontal position (translateX(xOffset))
+                detectorContainer1.style.transform = `translateY(-50%) translateX(${xOffset}px)`;
+                detectorContainer2.style.transform = `translateY(-50%) translateX(${xOffset}px)`;
+
+                // Update Visual Height (Aperture size - the length facing the source)
+                arm1Crystal.style.height = `${visualWidthPx}px`;
+                arm2Crystal.style.height = `${visualWidthPx}px`;
+                
+                // Update PMT housing height to match the crystal
+                arm1Pmt.style.height = `${visualWidthPx}px`;
+                arm2Pmt.style.height = `${visualWidthPx}px`;
+
+
+                // 2. Coincidence Logic: Calculate Angular Acceptance (plateauWidth)
+                
+                // Formula: Angular Acceptance (in radians) = 2 * arctan((w/2) / R)
+                const halfAngleRad = Math.atan((crystalApertureW_cm / 2) / distanceR_cm);
+                const plateauWidth = (halfAngleRad * 2) * (180 / Math.PI); // Full angular acceptance in degrees
+
+                acceptanceValue.textContent = plateauWidth.toFixed(2) + '°';
+                
+                const diff = Math.abs(angle - 180);
+                let rate = 0;
+                
+                // Rate calculation remains the same
+                if (diff <= plateauWidth) {
+                    rate = 100 - (diff / plateauWidth) * 50; 
+                } else if (diff <= plateauWidth + 3) {
+                    rate = 0;
+                } else {
+                    rate = 0; // Background noise
+                }
+
+                coincidenceCount.textContent = Math.round(rate);
+                
+                // 3. Set the LED status (MODIFIED HERE)
+                if (rate > 10) { 
+                    ledIndicator.classList.add('bright');
+                } else {
+                    ledIndicator.classList.remove('bright');
+                }
+                
+                // 4. Update Graph Indicator and Curve
+                const lineX = (angle - ANGLE_RANGE_MIN) * (100 / ANGLE_RANGE_TOTAL);
+                currentAngleLine.setAttribute('x1', lineX);
+                currentAngleLine.setAttribute('x2', lineX);
+
+                const plateauWidthSVG = (plateauWidth / ANGLE_RANGE_TOTAL) * 100 * 0.5; 
+
+                const peakCenterSVG = 50;
+                const plateauStart = peakCenterSVG - plateauWidthSVG; 
+                const plateauEnd = peakCenterSVG + plateauWidthSVG; 
+                
+                const controlIn = plateauStart - 5; 
+                const controlOut = plateauEnd + 5;
+                
+                const path = `M0,100 
+                                     C20,95 ${controlIn},10 ${plateauStart},5 
+                                     L${plateauEnd},5 
+                                     C${controlOut},10 80,95 100,100`;
+
+                coincidenceCurve.setAttribute('d', path);
+
+                // 5. Update Gamma Ray Animation
+                clearInterval(rayInterval);
+                rayContainer.innerHTML = ''; 
+
+                if (rate > 10) { // Changed condition here too, for ray animation frequency
+                    rayInterval = setInterval(() => {
+                        createGammaRays(angle, plateauWidth);
+                    }, 5000 / rate); 
+                } else {
+                    rayInterval = setInterval(() => {
+                        createGammaRays(angle, plateauWidth, true);
+                    }, 1000); 
+                }
+            };
+
+            const createGammaRays = (targetAngle, plateauWidth, lowRate = false) => {
+                const angle1 = 0; 
+                let angle2 = 180; 
+
+                if (lowRate) {
+                    angle2 += (Math.random() - 0.5) * 4; 
+                }
+
+                const ray1 = document.createElement('div');
+                ray1.className = 'gamma-ray';
+                rayContainer.appendChild(ray1);
+
+                const ray2 = document.createElement('div');
+                ray2.className = 'gamma-ray';
+                rayContainer.appendChild(ray2);
+
+                animateRay(ray1, angle1, 1, 0, plateauWidth);
+                animateRay(ray2, angle2, 2, targetAngle, plateauWidth);
+            };
+
+            const animateRay = (rayElement, angle, rayId, detectorAngle = 0, tolerance = 2) => {
+                const angleRad = angle * (Math.PI / 180);
+                const speed = 40; 
+                let x = 90; // Start at center (90, 90)
+                let y = 90;
+                
+                const dx = Math.cos(angleRad) * speed;
+                const dy = Math.sin(angleRad) * speed;
+
+                const arm1Container = document.getElementById('detector-arm-1').querySelector('.detector-container');
+                const arm2Container = document.getElementById('detector-2-container');
+
+                const det1Rotation = 0; 
+                const det2Rotation = detectorAngle; 
+
+                const isHit = (currentAngle) => {
+                    const hitTolerance = tolerance * 0.5; 
+                    
+                    if (rayId === 1) {
+                        return Math.abs(currentAngle - det1Rotation) < hitTolerance || Math.abs(currentAngle - (det1Rotation + 360)) < hitTolerance;
+                    } else if (rayId === 2) {
+                        return Math.abs(currentAngle - det2Rotation) < hitTolerance || Math.abs(currentAngle - (det2Rotation + 360)) < hitTolerance || Math.abs(currentAngle - (det2Rotation - 360)) < hitTolerance;
+                    }
+                    return false;
+                };
+
+                let hitStatus = false;
+
+                const moveStep = () => {
+                    x += dx / 10;
+                    y += dy / 10;
+
+                    rayElement.style.left = `${x}px`;
+                    rayElement.style.top = `${y}px`;
+
+                    const currentRayAngle = (Math.atan2(y - 90, x - 90) * 180 / Math.PI + 360) % 360;
+
+                    // Check boundaries and hit
+                    if (x < 0 || x > 180 || y < 0 || y > 180) { // Updated boundaries
+                        rayElement.remove();
+                    } else {
+                        // Ensure the ray is past the source (radius > 40px)
+                        if (!hitStatus && Math.hypot(x - 90, y - 90) > 40) { 
+                            if (rayId === 2 && isHit(currentRayAngle)) {
+                                detectorContainer2.classList.add('coincidence-flash');
+                                setTimeout(() => detectorContainer2.classList.remove('coincidence-flash'), 100);
+                                hitStatus = true; 
+                            } else if (rayId === 1 && isHit(currentRayAngle)) {
+                                arm1Container.classList.add('coincidence-flash');
+                                setTimeout(() => arm1Container.classList.remove('coincidence-flash'), 100);
+                                hitStatus = true;
+                            }
+                        }
+
+                        requestAnimationFrame(moveStep);
+                    }
+                };
+
+                // Initialize position at center
+                rayElement.style.left = '90px';
+                rayElement.style.top = '90px';
+                rayElement.style.transform = 'translate(-50%, -50%)'; 
+
+                requestAnimationFrame(moveStep);
+            };
+            
+            // Central function to update all elements
+            const updateAll = () => {
+                const angle = parseInt(angleSlider.value);
+                const width_cm = parseFloat(widthSlider.value); 
+                const distance_cm = parseFloat(distanceSlider.value);
+                updateSimulation(angle, width_cm, distance_cm);
+            };
+
+            // Event listeners for all sliders
+            angleSlider.addEventListener('input', updateAll);
+            widthSlider.addEventListener('input', updateAll);
+            distanceSlider.addEventListener('input', updateAll); 
+
+            // Initial setup
+            updateAll();
+        });
+    </script>
+</body>
+</html>
